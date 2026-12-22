@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Buku Kenangan — Memory Book</title>
+  <meta name="description" content="A little book of everything I love about you — Buku Kenangan Interaktif.">
+  <meta property="og:title" content="Buku Kenangan — Memory Book">
+  <meta property="og:description" content="Buka halaman demi halaman kenangan spesial dalam scrapbook 3D interaktif.">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Great+Vibes&family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Special+Elite&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
+
+  <header class="top" data-shell>
+    <div class="brand-wrap">
+      <div class="brand-emblem" aria-hidden="true">♥</div>
+      <div class="brand-text">
+        <span class="brand">Buku Kenangan</span>
+        <span class="brand-sub">A little book of everything I love</span>
+      </div>
+    </div>
+
+    <div class="r">
+      <button class="b" id="btnChapters" type="button" title="Daftar Halaman">☰ Halaman</button>
+      <button class="b" id="btnMusic" type="button" title="Musik Kenangan">
+        <span class="music-dot"></span><span>Musik</span>
+      </button>
+      <button class="b" id="btnAuto" type="button" title="Putar Halaman Otomatis">▶ Putar</button>
+      <button class="b love-btn" id="btnLove" type="button" title="Kirim Cinta">♥ Cinta</button>
+      <button class="b" id="btnTheme" type="button" title="Ubah Suasana Meja">🌙</button>
+
+      <button class="b pri" id="save" type="button" hidden>Simpan</button>
+      <button class="b" id="undo" type="button" aria-label="Urungkan" hidden disabled>↶</button>
+      <button class="b" id="redo" type="button" aria-label="Ulangi" hidden disabled>↷</button>
+
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" id="mRead" aria-pressed="true">Baca</button>
+        <button type="button" id="mEdit" aria-pressed="false">Edit</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="chapters" id="chaptersBar" aria-label="Daftar halaman" hidden></nav>
+
+  <main id="viewport" data-shell>
+    <div id="stage">
+      <div id="shift">
+        <div id="book"></div>
+        <div id="spiral"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="pager" data-shell>
+    <button class="b" id="prev" type="button" aria-label="Halaman sebelumnya">‹</button>
+    <div class="dots" id="dots"></div>
+    <span class="page-label" id="pageLabel">Sampul</span>
+    <button class="b" id="next" type="button" aria-label="Halaman berikutnya">›</button>
+  </div>
+
+  <div class="hint" id="hint" data-shell>
+    Klik tepi halaman atau geser untuk membalik buku • Klik foto untuk memperbesar • Pilih Edit untuk mengubah isi
+  </div>
+
+  <div class="dock" id="dock" data-shell hidden>
+    <div class="row" id="tools"></div>
+    <div class="row" id="tray"></div>
+    <div class="row" id="ctx"></div>
+  </div>
+
+  <input type="file" id="file" accept="image/*" data-shell hidden>
+  <div class="toast" id="toast" data-shell hidden></div>
+
+  <!-- Photo Lightbox Modal -->
+  <div class="modal-backdrop" id="lightbox" hidden>
+    <div class="lightbox-card" role="dialog" aria-modal="true" aria-label="Pratinjau Foto">
+      <div class="lightbox-img-wrap">
+        <img id="lbImg" src="" alt="Foto Kenangan">
+      </div>
+      <div class="lightbox-bar">
+        <span class="lightbox-caption" id="lbCap">Kenangan</span>
+        <div class="lightbox-actions">
+          <button class="b" id="lbPrev" type="button" aria-label="Foto sebelumnya">‹</button>
+          <button class="b" id="lbNext" type="button" aria-label="Foto berikutnya">›</button>
+          <button class="b pri" id="lbClose" type="button">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Maze Win Reward Modal -->
+  <div class="modal-backdrop" id="mazeModal" hidden>
+    <div class="reward-card" role="dialog" aria-modal="true" aria-label="Labirin Selesai">
+      <div class="reward-icon">🍓💖</div>
+      <h2 class="reward-title">Yeay, Berhasil!</h2>
+      <p class="reward-body">
+        "Of all the paths I've taken, the one that led to you was always my favorite."
+      </p>
+      <button class="b pri" id="mazeClose" type="button">Lanjut Baca</button>
+    </div>
+  </div>
+
+  <script src="book-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
