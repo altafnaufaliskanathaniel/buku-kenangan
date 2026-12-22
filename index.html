@@ -27,10 +27,11 @@
 
     <div class="r">
       <button class="b" id="btnChapters" type="button" title="Daftar Halaman">☰ Halaman</button>
-      <button class="b" id="btnMusic" type="button" title="Musik Kenangan">
+      <button class="b" id="btnMusic" type="button" title="Putar & Atur Musik Kenangan">
         <span class="music-dot"></span><span>Musik</span>
       </button>
       <button class="b" id="btnAuto" type="button" title="Putar Halaman Otomatis">▶ Putar</button>
+      <button class="b" id="btnView" type="button" title="Mode 1 Halaman / 2 Halaman">🕮 2 Hal</button>
       <button class="b love-btn" id="btnLove" type="button" title="Kirim Cinta">♥ Cinta</button>
       <button class="b" id="btnTheme" type="button" title="Ubah Suasana Meja">🌙</button>
 
@@ -44,6 +45,23 @@
       </div>
     </div>
   </header>
+
+  <!-- Music Bar (Upload, Auto-save, Play/Pause, Volume, Loop) -->
+  <div class="music-bar" id="musicBar" data-shell hidden>
+    <button class="b pri" id="mPlay" type="button">▶ Putar</button>
+    <div class="music-info">
+      <span class="music-title" id="mTitle">Melodi Kotak Musik (Bawaan)</span>
+      <span class="music-status" id="mStatus">Siap diputar • Tersimpan otomatis</span>
+    </div>
+    <label class="music-vol" title="Volume musik">
+      <span>🔊</span>
+      <input type="range" id="mVol" min="0" max="100" value="75" aria-label="Volume musik">
+    </label>
+    <button class="b on" id="mLoop" type="button" title="Ulangi lagu terus-menerus">🔁 Ulang</button>
+    <button class="b" id="mAdd" type="button" title="Pilih file MP3 / audio dari perangkat">+ Tambah Lagu</button>
+    <button class="b danger" id="mReset" type="button" title="Kembali ke melodi bawaan" hidden>↺ Bawaan</button>
+    <button class="b" id="mClose" type="button" aria-label="Tutup panel musik">✕</button>
+  </div>
 
   <nav class="chapters" id="chaptersBar" aria-label="Daftar halaman" hidden></nav>
 
@@ -74,6 +92,7 @@
   </div>
 
   <input type="file" id="file" accept="image/*" data-shell hidden>
+  <input type="file" id="musicFile" accept="audio/*" data-shell hidden>
   <div class="toast" id="toast" data-shell hidden></div>
 
   <!-- Photo Lightbox Modal -->

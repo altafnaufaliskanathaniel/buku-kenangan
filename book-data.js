@@ -141,16 +141,16 @@ window.BOOK_DEFAULT_SHEETS = [
       bg: '#ecc9bd',
       pat: 'plaid',
       els: [
-        { id: 'gswevjm', type: 'photo', x: 14, y: 238, w: 236, h: 334, frame: 'polaroid', rot: -2, art: 'polaroid' },
-        { id: 'kwljal1', type: 'text', x: 16, y: 24, w: 368, text: 'About you', font: 'brush', size: 74, color: '#1a0a0c', align: 'left', rot: -4, glow: '#ffffff' },
-        { id: 'hikuspr', type: 'text', x: 22, y: 158, w: 174, text: 'memories', font: 'script', size: 30, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff', bold: true },
-        { id: 'wnr758d', type: 'text', x: 248, y: 368, w: 144, text: 'The Safe Place', font: 'script', size: 18.5, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
-        { id: 'qf4y19u', type: 'text', x: 250, y: 428, w: 138, text: 'Act of Service', font: 'script', size: 20, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
-        { id: 'b3hvi09', type: 'text', x: 258, y: 490, w: 128, text: 'Good Listener', font: 'script', size: 20, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
+        { id: 'gswevjm', type: 'photo', x: 14, y: 218, w: 216, h: 320, frame: 'polaroid', rot: -2, art: 'polaroid' },
+        { id: 'kwljal1', type: 'text', x: 16, y: 22, w: 368, text: 'About you', font: 'brush', size: 72, color: '#1a0a0c', align: 'left', rot: -4, glow: '#ffffff' },
+        { id: 'hikuspr', type: 'text', x: 22, y: 152, w: 170, text: 'memories', font: 'script', size: 28, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff', bold: true },
+        { id: 'abthint', type: 'text', x: 238, y: 318, w: 146, text: 'tap label di bawah ✨', font: 'ui', size: 10.5, color: '#6b2d36', align: 'center', rot: 0 },
+        { id: 'wnr758d', type: 'text', x: 238, y: 350, w: 146, text: 'The Safe Place', font: 'script', size: 18, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
+        { id: 'qf4y19u', type: 'text', x: 238, y: 406, w: 146, text: 'Act of Service', font: 'script', size: 18, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
+        { id: 'b3hvi09', type: 'text', x: 238, y: 462, w: 146, text: 'Good Listener', font: 'script', size: 18, color: '#2a0d11', align: 'center', rot: 0, bg: '#ffffff' },
         { id: '5ub491a', type: 'sticker', kind: 'heart', x: 336, y: 148, w: 34, h: 34, rot: 14, color: '#b3131f' },
         { id: 'l2z621c', type: 'sticker', kind: 'sparkle', x: 302, y: 88, w: 28, h: 28, rot: 0, color: '#2a0d11' },
-        { id: 'zn03qe9', type: 'sticker', kind: 'flower', x: 322, y: 540, w: 42, h: 42, rot: 0, color: '#ff9db6' },
-        { id: 'abthint', type: 'text', x: 252, y: 334, w: 136, text: 'tap label di bawah ✨', font: 'ui', size: 10.5, color: '#6b2d36', align: 'center', rot: 0 }
+        { id: 'zn03qe9', type: 'sticker', kind: 'flower', x: 320, y: 534, w: 42, h: 42, rot: 0, color: '#ff9db6' }
       ]
     }
   },
@@ -171,7 +171,7 @@ window.BOOK_DEFAULT_SHEETS = [
         { id: 'lz4025j', type: 'shape', kind: 'tape', x: 64, y: 392, w: 76, h: 24, rot: -6, color: '#e7a6a0' },
         { id: 'r0dhqg8', type: 'text', x: 192, y: 438, w: 184, text: '100% Heart-Melter', font: 'brush', size: 22, color: '#1a0a0c', align: 'left', rot: 0 },
         { id: 'r0dhsub', type: 'text', x: 192, y: 472, w: 182, text: 'Satu senyuman saja cukup untuk mengubah hari yang berat jadi terasa ringan.', font: 'body', size: 11, color: '#4a0b13', align: 'left', rot: 0, it: true, lh: 1.4 },
-        { id: 'h9id0sb', type: 'sticker', kind: 'heart', x: 182, y: 362, w: 22, h: 22, rot: -12, color: '#b3131f' },
+        { id: 'h9id0sb', type: 'sticker', kind: 'heart', x: 184, y: 374, w: 22, h: 22, rot: -12, color: '#b3131f' },
         { id: 'zbq9jut', type: 'sticker', kind: 'sparkle', x: 350, y: 556, w: 24, h: 24, rot: 0, color: '#2a0d11' }
       ]
     },
@@ -211,10 +211,10 @@ window.BOOK_DEFAULT_SHEETS = [
         { id: 'bbwrp50', type: 'photo', x: 148, y: 58, w: 104, h: 124, frame: 'polaroid', rot: 3, art: 'melter' },
         { id: 'f7cfiox', type: 'photo', x: 272, y: 42, w: 104, h: 124, frame: 'polaroid', rot: -3, art: 'flower' },
         { id: 'urslyej', type: 'shape', kind: 'notebook', x: 32, y: 196, w: 338, h: 374, rot: 0, color: '#f7ecd6' },
-        { id: '6edw35h', type: 'text', x: 52, y: 222, w: 304, text: "You make my life better in ways I never thought possible. It’s not just your smile, your laugh, or the way you look at me—it’s the way you make me feel understood. I love the little things about you, like how you talk about the things you're passionate about or the way you light up when you're happy. You remind me everyday why love is the most incredible thing in the world. Thank you for being my person, for choosing me, and for letting me love you. I can’t wait to keep building this life with you, my sweet girl.", font: 'body', size: 13.6, color: '#2a0d11', align: 'center', rot: 0, it: true, lh: 1.48, bold: false },
-        { id: 'rl6ywx5', type: 'sticker', kind: 'sparkle', x: 330, y: 530, w: 30, h: 30, rot: 0, color: '#b3131f' },
-        { id: '2hqo2dg', type: 'sticker', kind: 'heart', x: 42, y: 526, w: 32, h: 32, rot: -14, color: '#ff9db6' },
-        { id: 'ka0w5nu', type: 'sticker', kind: 'heart', x: 328, y: 198, w: 28, h: 28, rot: 14, color: '#b3131f' }
+        { id: '6edw35h', type: 'text', x: 54, y: 226, w: 298, text: "You make my life better in ways I never thought possible. It’s not just your smile, your laugh, or the way you look at me—it’s the way you make me feel understood. I love the little things about you, like how you talk about the things you're passionate about or the way you light up when you're happy. You remind me everyday why love is the most incredible thing in the world. Thank you for being my person, for choosing me, and for letting me love you. I can’t wait to keep building this life with you, my sweet girl.", font: 'body', size: 13.1, color: '#2a0d11', align: 'center', rot: 0, it: true, lh: 1.46, bold: false },
+        { id: 'rl6ywx5', type: 'sticker', kind: 'sparkle', x: 332, y: 534, w: 26, h: 26, rot: 0, color: '#b3131f' },
+        { id: '2hqo2dg', type: 'sticker', kind: 'heart', x: 46, y: 532, w: 28, h: 28, rot: -14, color: '#ff9db6' },
+        { id: 'ka0w5nu', type: 'sticker', kind: 'heart', x: 336, y: 184, w: 28, h: 28, rot: 14, color: '#b3131f' }
       ]
     }
   },

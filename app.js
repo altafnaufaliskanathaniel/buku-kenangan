@@ -67,45 +67,129 @@ function cloneDefaultImgs() {
 /* State */
 let BK = { sheets: cloneDefaults(), imgs: cloneDefaultImgs(), pos: 0 };
 let mode = 'read', curId = null, active = { i: 0, side: 'front' };
+let viewMode = window.innerWidth < 680 ? 'single' : 'spread';
+let singleIdx = 0; // 0 .. 2*N()-1 when in single-page mode
 let undoStack = [], redoStack = [], scale = 1, saveT = null, toastT = null;
 let autoPlayTimer = null;
+let flipTimers = [];
+
 const book = $('#book'), stage = $('#stage'), shift = $('#shift'), viewport = $('#viewport');
 const N = () => BK.sheets.length;
 const AUTOH = ['text', 'calendar'];
 
-/* Audio Engine (Synthesized Music Box & Page Flip SFX) */
+/* Persistence (IndexedDB + localStorage prefs) */
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('buku-kenangan-v2', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+
+async function idbGet(key) {
+  try {
+    const db = await idb();
+    return await new Promise(res => {
+      const q = db.transaction('kv').objectStore('kv').get(key);
+      q.onsuccess = () => res(q.result || null);
+      q.onerror = () => res(null);
+    });
+  } catch (e) { return null; }
+}
+
+async function idbPut(key, val) {
+  try {
+    const db = await idb();
+    await new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(val, key);
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+    return true;
+  } catch (e) { return false; }
+}
+
+async function idbDel(key) {
+  try {
+    const db = await idb();
+    await new Promise(res => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').delete(key);
+      tx.oncomplete = res;
+      tx.onerror = () => res();
+    });
+  } catch (e) {}
+}
+
+function savePref(k, v) {
+  try { localStorage.setItem('bk_' + k, JSON.stringify(v)); } catch (e) {}
+}
+function loadPref(k, fallback) {
+  try {
+    const v = localStorage.getItem('bk_' + k);
+    return v === null ? fallback : JSON.parse(v);
+  } catch (e) { return fallback; }
+}
+
+async function persist() {
+  const used = {};
+  BK.sheets.forEach(s => ['front', 'back'].forEach(k => s[k].els.forEach(e => {
+    if (e.img && BK.imgs[e.img]) used[e.img] = BK.imgs[e.img];
+  })));
+  const ok = await idbPut('state', { v: 2, sheets: BK.sheets, imgs: used });
+  if (!ok) toast('Perubahan belum bisa disimpan di browser ini');
+}
+function save() { clearTimeout(saveT); saveT = setTimeout(persist, 450); }
+function toast(m) {
+  const t = $('#toast');
+  t.textContent = m;
+  t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { t.hidden = true; }, 2700);
+}
+
+/* Audio Engine (Built-in Music Box + Custom Uploaded Audio + Auto-Save) */
 const AudioEngine = (() => {
   let ctx = null, playing = false, timer = null, step = 0;
+  let audioEl = null, objectUrl = null;
+  let customTrack = null; // { name, dataUrl } or { name, blob }
+  let volume = loadPref('music_vol', 0.75);
+  let loop = loadPref('music_loop', true);
+
   const notes = [
     523.25, 659.25, 783.99, 987.77, 783.99, 659.25,
     440.00, 523.25, 659.25, 783.99, 659.25, 523.25,
     349.23, 440.00, 523.25, 659.25, 523.25, 440.00,
     392.00, 493.88, 587.33, 659.25, 587.33, 493.88
   ];
-  function ensure() {
+
+  function ensureCtx() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
   }
-  function pluck(freq, dur = 1.4, vol = 0.045) {
+
+  function pluck(freq, dur = 1.4, volScale = 0.06) {
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
+    const v = Math.max(0.0001, volScale * volume);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(vol, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(v, now + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + dur + 0.05);
   }
+
   function playFlip() {
     try {
-      ensure();
+      ensureCtx();
       const now = ctx.currentTime;
-      const len = ctx.sampleRate * 0.16;
+      const len = Math.floor(ctx.sampleRate * 0.14);
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
@@ -118,40 +202,176 @@ const AudioEngine = (() => {
       flt.frequency.setValueAtTime(1400, now);
       flt.Q.value = 1.1;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.08, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      g.gain.setValueAtTime(0.07, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       src.connect(flt);
       flt.connect(g);
       g.connect(ctx.destination);
       src.start(now);
     } catch (e) {}
   }
+
   function playChime() {
     try {
-      ensure();
+      ensureCtx();
       [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-        setTimeout(() => pluck(f, 0.9, 0.05), idx * 75);
+        setTimeout(() => pluck(f, 0.9, 0.06), idx * 75);
       });
     } catch (e) {}
   }
-  function toggleMusic() {
-    ensure();
-    playing = !playing;
+
+  function ensureAudioEl() {
+    if (!audioEl) {
+      audioEl = new Audio();
+      audioEl.addEventListener('ended', () => {
+        if (!loop) {
+          playing = false;
+          updateUI();
+        }
+      });
+    }
+    audioEl.volume = volume;
+    audioEl.loop = loop;
+    return audioEl;
+  }
+
+  function updateUI() {
     $('#btnMusic').classList.toggle('on', playing);
-    if (playing) {
+    $('#mPlay').textContent = playing ? '⏸ Jeda' : '▶ Putar';
+    $('#mTitle').textContent = customTrack ? customTrack.name : 'Melodi Kotak Musik (Bawaan)';
+    $('#mStatus').textContent = playing
+      ? (customTrack ? 'Sedang memutar lagu pilihanmu ♪' : 'Sedang memutar melodi kotak musik ♪')
+      : (customTrack ? 'Lagu tersimpan otomatis • Siap diputar' : 'Siap diputar • Bisa tambah lagu MP3 sendiri');
+    $('#mVol').value = Math.round(volume * 100);
+    $('#mLoop').classList.toggle('on', loop);
+    $('#mReset').hidden = !customTrack;
+  }
+
+  function stopPlayback() {
+    playing = false;
+    clearInterval(timer);
+    timer = null;
+    if (audioEl) {
+      audioEl.pause();
+    }
+    updateUI();
+  }
+
+  function startPlayback() {
+    stopPlayback();
+    playing = true;
+    if (customTrack && objectUrl) {
+      const a = ensureAudioEl();
+      if (a.src !== objectUrl) a.src = objectUrl;
+      a.play().catch(() => {
+        playing = false;
+        updateUI();
+        toast('Klik ▶ Putar untuk memulai audio');
+      });
+    } else {
+      ensureCtx();
       step = 0;
       pluck(notes[0]);
       timer = setInterval(() => {
         step = (step + 1) % notes.length;
+        if (step === 0 && !loop) {
+          stopPlayback();
+          return;
+        }
         pluck(notes[step]);
       }, 480);
-      toast('Musik kenangan diputar ♪');
-    } else {
-      clearInterval(timer);
-      timer = null;
+    }
+    updateUI();
+  }
+
+  function togglePlay() {
+    if (playing) stopPlayback();
+    else startPlayback();
+  }
+
+  function setVolume(v) {
+    volume = clamp(v, 0, 1);
+    savePref('music_vol', volume);
+    if (audioEl) audioEl.volume = volume;
+    updateUI();
+  }
+
+  function toggleLoop() {
+    loop = !loop;
+    savePref('music_loop', loop);
+    if (audioEl) audioEl.loop = loop;
+    updateUI();
+    toast(loop ? 'Pengulangan lagu aktif 🔁' : 'Pengulangan lagu dimatikan');
+  }
+
+  async function setCustomFile(file) {
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const blob = new Blob([buf], { type: file.type || 'audio/mpeg' });
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(blob);
+      customTrack = { name: file.name, type: blob.type, blob };
+      await idbPut('custom_music', customTrack);
+      startPlayback();
+      toast(`Lagu "${file.name}" ditambahkan & tersimpan otomatis ♪`);
+    } catch (e) {
+      toast('File audio tidak dapat dibaca. Coba MP3/WAV/M4A lain.');
     }
   }
-  return { toggleMusic, playFlip, playChime, isPlaying: () => playing };
+
+  async function resetToDefault() {
+    stopPlayback();
+    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+    if (audioEl) { audioEl.removeAttribute('src'); audioEl.load(); }
+    customTrack = null;
+    await idbDel('custom_music');
+    updateUI();
+    toast('Kembali ke melodi kotak musik bawaan');
+  }
+
+  async function init() {
+    const saved = window.__SAVED_MUSIC || await idbGet('custom_music');
+    if (saved && saved.name) {
+      if (saved.blob) {
+        objectUrl = URL.createObjectURL(saved.blob);
+        customTrack = saved;
+      } else if (saved.dataUrl) {
+        objectUrl = saved.dataUrl;
+        customTrack = saved;
+      }
+    }
+    updateUI();
+  }
+
+  async function exportData() {
+    if (!customTrack) return null;
+    if (customTrack.dataUrl) return customTrack;
+    if (customTrack.blob && customTrack.blob.size <= 6 * 1024 * 1024) {
+      const dataUrl = await new Promise(res => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = () => res(null);
+        fr.readAsDataURL(customTrack.blob);
+      });
+      if (dataUrl) return { name: customTrack.name, dataUrl };
+    }
+    return null;
+  }
+
+  return {
+    init,
+    togglePlay,
+    playFlip,
+    playChime,
+    setVolume,
+    toggleLoop,
+    setCustomFile,
+    resetToDefault,
+    exportData,
+    updateUI,
+    isPlaying: () => playing
+  };
 })();
 
 /* Particle & Confetti Engine */
@@ -255,51 +475,6 @@ const FXEngine = (() => {
   return { burst };
 })();
 
-/* Persistence (IndexedDB) */
-const idb = () => new Promise((res, rej) => {
-  const r = indexedDB.open('buku-kenangan-v2', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('kv');
-  r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-});
-
-async function loadSaved() {
-  try {
-    const db = await idb();
-    return await new Promise(res => {
-      const q = db.transaction('kv').objectStore('kv').get('state');
-      q.onsuccess = () => res(q.result || null);
-      q.onerror = () => res(null);
-    });
-  } catch (e) { return null; }
-}
-
-async function persist() {
-  try {
-    const used = {};
-    BK.sheets.forEach(s => ['front', 'back'].forEach(k => s[k].els.forEach(e => {
-      if (e.img && BK.imgs[e.img]) used[e.img] = BK.imgs[e.img];
-    })));
-    const db = await idb();
-    await new Promise((res, rej) => {
-      const tx = db.transaction('kv', 'readwrite');
-      tx.objectStore('kv').put({ v: 2, sheets: BK.sheets, imgs: used }, 'state');
-      tx.oncomplete = res;
-      tx.onerror = () => rej(tx.error);
-    });
-  } catch (e) {
-    toast('Perubahan belum bisa disimpan di browser ini');
-  }
-}
-function save() { clearTimeout(saveT); saveT = setTimeout(persist, 500); }
-function toast(m) {
-  const t = $('#toast');
-  t.textContent = m;
-  t.hidden = false;
-  clearTimeout(toastT);
-  toastT = setTimeout(() => { t.hidden = true; }, 2600);
-}
-
 /* Helpers */
 const h = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -348,16 +523,17 @@ function undoBtns() {
 function restore(json) {
   BK.sheets = JSON.parse(json);
   BK.pos = clamp(BK.pos, 0, N());
+  singleIdx = clamp(singleIdx, 0, 2 * N() - 1);
   curId = null;
   renderBook(true);
-  if (!pageOf()) active = { i: 0, side: 'front' };
+  if (!pageOf()) defaultActive();
   markActive();
   renderCtx();
   undoBtns();
   save();
 }
-function undo() { if (!undoStack.length) return; redoStack.push(JSON.stringify(BK.sheets)); restore(undoStack.pop()); }
-function redo() { if (!redoStack.length) return; undoStack.push(JSON.stringify(BK.sheets)); restore(redoStack.pop()); }
+function undo() { if (!undoStack.length) return; redoStack.push(JSON.stringify(BK.sheets)); restore(undoStack.pop()); toast('Perubahan diurungkan'); }
+function redo() { if (!redoStack.length) return; undoStack.push(JSON.stringify(BK.sheets)); restore(redoStack.pop()); toast('Perubahan diulangi'); }
 
 /* Rendering */
 function styleFace(f, p) {
@@ -396,23 +572,46 @@ function renderBook(instant) {
   dotsUI();
   if (instant) { void stage.offsetWidth; stage.classList.remove('noanim'); }
 }
-function applyPos() {
+
+function updateShiftTransform() {
   const n = N();
-  book.querySelectorAll('.leaf').forEach((l, i) => {
-    l.classList.toggle('flipped', i < BK.pos);
-    l.style.zIndex = i < BK.pos ? i + 2 : n - i + 2;
-  });
   book.classList.toggle('open-left', BK.pos > 0);
   book.classList.toggle('open-right', BK.pos < n);
   shift.classList.toggle('closed-start', BK.pos === 0);
   shift.classList.toggle('closed-end', BK.pos === n);
-  shift.style.transform = BK.pos === 0 ? 'translateX(-200px)' : BK.pos === n ? 'translateX(200px)' : 'none';
+  if (viewMode === 'single') {
+    const isFront = singleIdx % 2 === 0;
+    shift.style.transform = isFront ? 'translateX(-400px)' : 'translateX(0px)';
+  } else {
+    shift.style.transform = BK.pos === 0 ? 'translateX(-200px)' : BK.pos === n ? 'translateX(200px)' : 'none';
+  }
 }
+
+function applyPos() {
+  const n = N();
+  book.querySelectorAll('.leaf').forEach((l, i) => {
+    const flipped = i < BK.pos;
+    l.classList.toggle('flipped', flipped);
+    l.style.zIndex = flipped ? i + 2 : n - i + 2;
+    const buried = flipped ? i < BK.pos - 1 : i > BK.pos;
+    l.classList.toggle('is-buried', buried);
+  });
+  updateShiftTransform();
+}
+
 function markActive() {
-  book.querySelectorAll('.face').forEach(f => f.classList.toggle('active', +f.dataset.i === active.i && f.dataset.side === active.side));
+  book.querySelectorAll('.face').forEach(f => {
+    const isAct = +f.dataset.i === active.i && f.dataset.side === active.side;
+    f.classList.toggle('active', isAct);
+    f.classList.toggle('single-dim', viewMode === 'single' && !isAct);
+  });
 }
 function defaultActive() {
-  active = BK.pos < N() ? { i: BK.pos, side: 'front' } : { i: N() - 1, side: 'back' };
+  if (viewMode === 'single') {
+    active = { i: Math.floor(singleIdx / 2), side: singleIdx % 2 === 0 ? 'front' : 'back' };
+  } else {
+    active = BK.pos < N() ? { i: BK.pos, side: 'front' } : { i: N() - 1, side: 'back' };
+  }
   markActive();
 }
 function place(n, el) {
@@ -507,7 +706,6 @@ function photoNode(n, el) {
   f.append(im);
   n.append(f);
 
-  // Drag & drop photo upload in edit mode
   n.addEventListener('dragover', ev => {
     if (mode !== 'edit') return;
     ev.preventDefault();
@@ -577,7 +775,6 @@ function drawCal(n, el) {
 
 viewport.addEventListener('click', e => {
   if (mode !== 'read') return;
-  // Calendar click
   const nd = e.target.closest('.cal');
   if (nd) {
     const f = findEl(nd.dataset.id);
@@ -606,7 +803,6 @@ viewport.addEventListener('click', e => {
     return;
   }
 
-  // Interactive pill badges
   const pill = e.target.closest('.el.is-pill');
   if (pill) {
     const txt = pill.textContent.trim();
@@ -617,10 +813,13 @@ viewport.addEventListener('click', e => {
     return;
   }
 
-  // Real photo Lightbox
-  const ph = e.target.closest('.el.t-photo.has-real');
+  const ph = e.target.closest('.el.t-photo');
   if (ph) {
-    openLightbox(ph.dataset.id);
+    if (ph.classList.contains('has-real')) {
+      openLightbox(ph.dataset.id);
+    } else {
+      toast('Bingkai kenangan • Masuk mode Edit untuk memasang fotomu sendiri 📸');
+    }
   }
 });
 
@@ -755,65 +954,160 @@ $('#lightbox').onclick = e => { if (e.target === $('#lightbox')) $('#lightbox').
 $('#mazeClose').onclick = () => { $('#mazeModal').hidden = true; };
 $('#mazeModal').onclick = e => { if (e.target === $('#mazeModal')) $('#mazeModal').hidden = true; };
 
-/* Navigation & Chapters */
+/* Navigation, Overlap-Free 3D Flip & Chapters */
+const SINGLE_PAGE_NAMES = [
+  'Sampul', 'Kalender', 'Surat Cinta', 'Tentang Kamu',
+  'Catatan Manis', 'Kamera', 'Labirin Stroberi', 'Buku Catatan',
+  'Bunga Untukmu', 'Mosaik Hati', 'Prangko Kenangan', 'Penutup'
+];
+
 function renderChapters() {
   const bar = $('#chaptersBar');
   bar.innerHTML = '';
   const chaps = window.BOOK_CHAPTERS || [];
-  for (let i = 0; i <= N(); i++) {
-    const meta = chaps[i] || { label: `Halaman ${i + 1}`, icon: '📄' };
-    bar.append(h('button', {
-      type: 'button',
-      class: 'chap-btn' + (i === BK.pos ? ' on' : ''),
-      onclick: () => go(i)
-    }, `${meta.icon} ${meta.label}`));
+  if (viewMode === 'single') {
+    for (let p = 0; p < 2 * N(); p++) {
+      const lbl = SINGLE_PAGE_NAMES[p] || `Hal ${p + 1}`;
+      bar.append(h('button', {
+        type: 'button',
+        class: 'chap-btn' + (p === singleIdx ? ' on' : ''),
+        onclick: () => goSingle(p)
+      }, `${p + 1}. ${lbl}`));
+    }
+  } else {
+    for (let i = 0; i <= N(); i++) {
+      const meta = chaps[i] || { label: `Halaman ${i + 1}`, icon: '📄' };
+      bar.append(h('button', {
+        type: 'button',
+        class: 'chap-btn' + (i === BK.pos ? ' on' : ''),
+        onclick: () => go(i)
+      }, `${meta.icon} ${meta.label}`));
+    }
   }
 }
+
 function dotsUI() {
   const d = $('#dots');
   d.innerHTML = '';
-  for (let i = 0; i <= N(); i++) {
-    d.append(h('button', { type: 'button', 'aria-label': 'Tampilan ' + (i + 1), class: i === BK.pos ? 'on' : '', onclick: () => go(i) }));
+  if (viewMode === 'single') {
+    for (let p = 0; p < 2 * N(); p++) {
+      d.append(h('button', { type: 'button', 'aria-label': 'Halaman ' + (p + 1), class: p === singleIdx ? 'on' : '', onclick: () => goSingle(p) }));
+    }
+    $('#prev').disabled = singleIdx === 0;
+    $('#next').disabled = singleIdx === 2 * N() - 1;
+    $('#pageLabel').textContent = `${singleIdx + 1}/${2 * N()} • ${SINGLE_PAGE_NAMES[singleIdx] || 'Halaman'}`;
+  } else {
+    for (let i = 0; i <= N(); i++) {
+      d.append(h('button', { type: 'button', 'aria-label': 'Tampilan ' + (i + 1), class: i === BK.pos ? 'on' : '', onclick: () => go(i) }));
+    }
+    $('#prev').disabled = BK.pos === 0;
+    $('#next').disabled = BK.pos === N();
+    const ch = (window.BOOK_CHAPTERS || [])[BK.pos];
+    $('#pageLabel').textContent = ch ? `${ch.icon} ${ch.label}` : `Halaman ${BK.pos + 1}/${N() + 1}`;
   }
-  $('#prev').disabled = BK.pos === 0;
-  $('#next').disabled = BK.pos === N();
-  const ch = (window.BOOK_CHAPTERS || [])[BK.pos];
-  $('#pageLabel').textContent = ch ? `${ch.icon} ${ch.label}` : `Halaman ${BK.pos + 1}/${N() + 1}`;
   renderChapters();
 }
-let normT = null;
+
+function clearFlipTimers() {
+  flipTimers.forEach(t => clearTimeout(t));
+  flipTimers = [];
+}
+
+function flipToSpread(n) {
+  n = clamp(n, 0, N());
+  clearFlipTimers();
+  const old = BK.pos;
+  BK.pos = n;
+  const leaves = [...book.querySelectorAll('.leaf')];
+  const total = N();
+
+  if (old !== n) {
+    AudioEngine.playFlip();
+    const lo = Math.min(old, n), hi = Math.max(old, n), order = [];
+    for (let i = lo; i < hi; i++) order.push(i);
+    if (n < old) order.reverse();
+
+    leaves.forEach(l => l.classList.remove('is-buried'));
+
+    order.forEach((i, j) => {
+      const delay = j * 85;
+      const forward = n > old;
+      const tStart = setTimeout(() => {
+        // Keep departure stack order strictly preserved before 90 deg midpoint
+        leaves[i].style.zIndex = forward ? (200 + (total - i)) : (200 + i);
+        leaves[i].classList.toggle('flipped', forward);
+      }, delay);
+      const tMid = setTimeout(() => {
+        // Switch zIndex at 90 deg midpoint so arriving leaf always lands cleanly on top
+        leaves[i].style.zIndex = forward ? (200 + i) : (200 + (total - i));
+      }, delay + 360);
+      flipTimers.push(tStart, tMid);
+    });
+
+    const tDone = setTimeout(applyPos, order.length * 85 + 900);
+    flipTimers.push(tDone);
+  }
+  updateShiftTransform();
+}
+
 function go(n, fromAuto = false) {
   n = clamp(n, 0, N());
-  if (n === BK.pos) return;
+  if (n === BK.pos && viewMode === 'spread') return;
   if (!fromAuto && autoPlayTimer) stopAutoPlay();
   endEditing();
   select(null);
-  AudioEngine.playFlip();
-  const old = BK.pos;
-  BK.pos = n;
-  const lo = Math.min(old, n), hi = Math.max(old, n), leaves = [...book.querySelectorAll('.leaf')], order = [];
-  for (let i = lo; i < hi; i++) order.push(i);
-  if (n < old) order.reverse();
-  order.forEach((i, j) => setTimeout(() => {
-    leaves[i].style.zIndex = 100 + j;
-    leaves[i].classList.toggle('flipped', i < n);
-  }, j * 110));
-  book.classList.toggle('open-left', n > 0);
-  book.classList.toggle('open-right', n < N());
-  shift.classList.toggle('closed-start', n === 0);
-  shift.classList.toggle('closed-end', n === N());
-  shift.style.transform = n === 0 ? 'translateX(-200px)' : n === N() ? 'translateX(200px)' : 'none';
-  if (location.hash.startsWith('#p=') || history.replaceState) {
-    try { history.replaceState(null, '', '#p=' + n); } catch (e) {}
+  singleIdx = clamp(n === N() ? 2 * N() - 1 : n * 2, 0, 2 * N() - 1);
+  flipToSpread(n);
+  defaultActive();
+  dotsUI();
+  renderCtx();
+  try { history.replaceState(null, '', '#p=' + BK.pos); } catch (e) {}
+}
+
+function goSingle(p, fromAuto = false) {
+  p = clamp(p, 0, 2 * N() - 1);
+  if (p === singleIdx && viewMode === 'single') return;
+  if (!fromAuto && autoPlayTimer) stopAutoPlay();
+  endEditing();
+  select(null);
+  singleIdx = p;
+  const targetSpread = Math.ceil(p / 2);
+  if (targetSpread !== BK.pos) {
+    flipToSpread(targetSpread);
+  } else {
+    AudioEngine.playFlip();
+    updateShiftTransform();
   }
-  clearTimeout(normT);
-  normT = setTimeout(applyPos, order.length * 110 + 950);
   defaultActive();
   dotsUI();
   renderCtx();
 }
-$('#prev').onclick = () => go(BK.pos - 1);
-$('#next').onclick = () => go(BK.pos + 1);
+
+$('#prev').onclick = () => viewMode === 'single' ? goSingle(singleIdx - 1) : go(BK.pos - 1);
+$('#next').onclick = () => viewMode === 'single' ? goSingle(singleIdx + 1) : go(BK.pos + 1);
+
+/* View Mode (1-Page vs 2-Page) */
+function applyViewMode(saveChoice = true) {
+  const single = viewMode === 'single';
+  document.body.classList.toggle('view-single', single);
+  $('#btnView').textContent = single ? '🕮 1 Hal' : '🕮 2 Hal';
+  $('#btnView').classList.toggle('on', single);
+  if (single) {
+    singleIdx = clamp(BK.pos === N() ? 2 * N() - 1 : BK.pos * 2, 0, 2 * N() - 1);
+  }
+  if (saveChoice) savePref('view_mode', viewMode);
+  applyPos();
+  defaultActive();
+  dotsUI();
+  renderCtx();
+  fit();
+}
+
+$('#btnView').onclick = () => {
+  viewMode = viewMode === 'single' ? 'spread' : 'single';
+  applyViewMode(true);
+  toast(viewMode === 'single' ? 'Mode Fokus 1 Halaman (lebih besar & jelas)' : 'Mode 2 Halaman Terbuka');
+};
 
 /* Top Bar Actions */
 $('#btnChapters').onclick = () => {
@@ -823,7 +1117,28 @@ $('#btnChapters').onclick = () => {
   $('#btnChapters').classList.toggle('on', show);
   setTimeout(fit, 20);
 };
-$('#btnMusic').onclick = () => AudioEngine.toggleMusic();
+
+$('#btnMusic').onclick = () => {
+  const bar = $('#musicBar');
+  if (bar.hidden) {
+    bar.hidden = false;
+    if (!AudioEngine.isPlaying()) AudioEngine.togglePlay();
+  } else {
+    bar.hidden = true;
+  }
+  setTimeout(fit, 20);
+};
+$('#mPlay').onclick = () => AudioEngine.togglePlay();
+$('#mVol').oninput = e => AudioEngine.setVolume(e.target.value / 100);
+$('#mLoop').onclick = () => AudioEngine.toggleLoop();
+$('#mAdd').onclick = () => { $('#musicFile').value = ''; $('#musicFile').click(); };
+$('#musicFile').onchange = async () => {
+  const f = $('#musicFile').files[0];
+  if (f) await AudioEngine.setCustomFile(f);
+};
+$('#mReset').onclick = () => AudioEngine.resetToDefault();
+$('#mClose').onclick = () => { $('#musicBar').hidden = true; setTimeout(fit, 20); };
+
 function stopAutoPlay() {
   clearInterval(autoPlayTimer);
   autoPlayTimer = null;
@@ -838,8 +1153,12 @@ $('#btnAuto').onclick = () => {
     $('#btnAuto').textContent = '⏸ Jeda';
     toast('Mode Putar Otomatis aktif');
     autoPlayTimer = setInterval(() => {
-      go(BK.pos >= N() ? 0 : BK.pos + 1, true);
-    }, 5200);
+      if (viewMode === 'single') {
+        goSingle(singleIdx >= 2 * N() - 1 ? 0 : singleIdx + 1, true);
+      } else {
+        go(BK.pos >= N() ? 0 : BK.pos + 1, true);
+      }
+    }, 4800);
   }
 };
 $('#btnLove').onclick = e => {
@@ -852,6 +1171,7 @@ $('#btnLove').onclick = e => {
 $('#btnTheme').onclick = () => {
   const night = document.body.classList.toggle('theme-night');
   $('#btnTheme').textContent = night ? '☀' : '🌙';
+  savePref('theme_night', night);
   toast(night ? 'Suasana meja malam hari' : 'Suasana meja terang');
 };
 
@@ -859,7 +1179,7 @@ $('#btnTheme').onclick = () => {
 let sw0 = null;
 viewport.addEventListener('pointerdown', e => {
   if (mode !== 'read') return;
-  sw0 = { x: e.clientX, y: e.clientY, live: !!e.target.closest('.maze,.cal,.el.is-pill,.el.t-photo.has-real') };
+  sw0 = { x: e.clientX, y: e.clientY, live: !!e.target.closest('.maze,.cal,.el.is-pill,.el.t-photo') };
 });
 window.addEventListener('pointerup', e => {
   if (!sw0) return;
@@ -867,17 +1187,28 @@ window.addEventListener('pointerup', e => {
   sw0 = null;
   if (mode !== 'read' || s.live) return;
   const dx = e.clientX - s.x, dy = e.clientY - s.y;
-  if (Math.abs(dx) > 45 && Math.abs(dy) < 90) { go(BK.pos + (dx < 0 ? 1 : -1)); return; }
+  if (Math.abs(dx) > 45 && Math.abs(dy) < 90) {
+    if (viewMode === 'single') goSingle(singleIdx + (dx < 0 ? 1 : -1));
+    else go(BK.pos + (dx < 0 ? 1 : -1));
+    return;
+  }
   if (Math.hypot(dx, dy) < 8) {
-    const r = book.getBoundingClientRect(), mid = r.left + r.width / 2;
-    go(BK.pos === 0 ? 1 : BK.pos === N() ? N() - 1 : BK.pos + (e.clientX > mid ? 1 : -1));
+    const r = viewport.getBoundingClientRect(), mid = r.left + r.width / 2;
+    if (viewMode === 'single') {
+      goSingle(singleIdx === 0 ? 1 : singleIdx + (e.clientX > mid ? 1 : -1));
+    } else {
+      const br = book.getBoundingClientRect(), bmid = br.left + br.width / 2;
+      go(BK.pos === 0 ? 1 : BK.pos === N() ? N() - 1 : BK.pos + (e.clientX > bmid ? 1 : -1));
+    }
   }
 });
 
 /* Layout scale */
 function fit() {
   const r = viewport.getBoundingClientRect();
-  scale = Math.max(0.2, Math.min(r.width / 835, r.height / 635));
+  const baseW = viewMode === 'single' ? 450 : 835;
+  const baseH = viewMode === 'single' ? 650 : 635;
+  scale = Math.max(0.2, Math.min(r.width / baseW, r.height / baseH));
   stage.style.transform = 'scale(' + scale + ')';
   stage.style.setProperty('--inv', 1 / scale);
 }
@@ -1024,7 +1355,7 @@ fileIn.onchange = async () => {
     findEl(pickFor).el.img = key;
     refreshEl(pickFor);
     save();
-    toast('Foto diperbarui!');
+    toast('Foto berhasil disimpan otomatis!');
   } catch (e) {
     toast('Foto tidak bisa dibuka. Coba file lain.');
   }
@@ -1094,6 +1425,7 @@ function addSheet() {
   const mk = () => pg('#4a0b13', 'paper', [T(60, 250, 280, 'Halaman baru', { font: 'script', size: 44 })]);
   BK.sheets.splice(i, 0, { front: mk(), back: mk() });
   BK.pos = i;
+  singleIdx = i * 2;
   active = { i, side: 'front' };
   renderBook(true);
   renderCtx();
@@ -1107,12 +1439,23 @@ function delSheet() {
   BK.sheets.splice(i, 1);
   if (BK.pos > i) BK.pos--;
   BK.pos = clamp(BK.pos, 0, N());
+  singleIdx = clamp(singleIdx, 0, 2 * N() - 1);
   curId = null;
   defaultActive();
   renderBook(true);
   renderCtx();
   save();
   toast('Lembar dihapus');
+}
+function switchActiveSide() {
+  if (BK.pos === 0 || BK.pos === N()) return;
+  if (active.side === 'front') {
+    active = { i: BK.pos - 1, side: 'back' };
+  } else {
+    active = { i: BK.pos, side: 'front' };
+  }
+  markActive();
+  renderCtx();
 }
 function setMode(m) {
   endEditing();
@@ -1222,6 +1565,7 @@ function renderCtx() {
     if (!p) return;
     c.append(
       h('span', { class: 'lbl' }, 'Halaman ' + (active.side === 'front' ? 'kanan' : 'kiri') + ' lembar ' + (active.i + 1)),
+      ...(BK.pos > 0 && BK.pos < N() && viewMode === 'spread' ? [btn(active.side === 'front' ? '⇄ Edit Kiri' : '⇄ Edit Kanan', switchActiveSide)] : []),
       sws(BGS, p.bg, v => { pushUndo(); p.bg = v; styleFace(faceOf(active.i, active.side), p); save(); renderCtx(); }),
       sel(PATNAMES, p.pat, v => { pushUndo(); p.pat = v; styleFace(faceOf(active.i, active.side), p); save(); }),
       btn('Hapus lembar', delSheet, 'danger')
@@ -1298,12 +1642,20 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  if (e.key === 'ArrowRight') go(BK.pos + 1);
-  if (e.key === 'ArrowLeft') go(BK.pos - 1);
+  if (e.key === 'ArrowRight') viewMode === 'single' ? goSingle(singleIdx + 1) : go(BK.pos + 1);
+  if (e.key === 'ArrowLeft') viewMode === 'single' ? goSingle(singleIdx - 1) : go(BK.pos - 1);
 });
 
 /* Start */
 (() => {
+  const savedNight = loadPref('theme_night', false);
+  if (savedNight) {
+    document.body.classList.add('theme-night');
+    $('#btnTheme').textContent = '☀';
+  }
+  const savedView = loadPref('view_mode', null);
+  if (savedView === 'single' || savedView === 'spread') viewMode = savedView;
+
   fit();
   undoBtns();
   const ok = x => x && x.v === 2 && Array.isArray(x.sheets) && x.sheets.length >= 2;
@@ -1312,12 +1664,15 @@ window.addEventListener('keydown', e => {
     BK.imgs = Object.assign(cloneDefaultImgs(), window.__SAVED.imgs || {});
   }
   const hm = location.hash.match(/p=(\d+)/);
-  if (hm) BK.pos = clamp(parseInt(hm[1], 10), 0, N());
+  if (hm) {
+    BK.pos = clamp(parseInt(hm[1], 10), 0, N());
+    singleIdx = clamp(BK.pos === N() ? 2 * N() - 1 : BK.pos * 2, 0, 2 * N() - 1);
+  }
   renderBook(true);
-  defaultActive();
+  applyViewMode(false);
   requestAnimationFrame(fit);
 
-  loadSaved().then(s => {
+  idbGet('state').then(s => {
     if (ok(s)) {
       BK.sheets = s.sheets;
       BK.imgs = Object.assign(cloneDefaultImgs(), s.imgs || {});
@@ -1326,6 +1681,7 @@ window.addEventListener('keydown', e => {
       renderCtx();
     }
   });
+  AudioEngine.init();
 })();
 
 /* Save / Backup */
@@ -1357,7 +1713,12 @@ async function stateJSON(embedAssets = false) {
       }
     }
   }
-  return JSON.stringify({ v: 2, sheets: BK.sheets, imgs: used });
+  const out = { v: 2, sheets: BK.sheets, imgs: used };
+  if (embedAssets) {
+    const mus = await AudioEngine.exportData();
+    if (mus) out.music = mus;
+  }
+  return JSON.stringify(out);
 }
 
 async function saveFile(name, text, mime) {
@@ -1379,6 +1740,16 @@ async function exportJSON() {
   saveFile('buku-kenangan-cadangan.json', await stateJSON(true), 'application/json');
 }
 
+function readInlineStylesFallback() {
+  const parts = [];
+  for (const sheet of document.styleSheets) {
+    try {
+      for (const rule of sheet.cssRules) parts.push(rule.cssText);
+    } catch (e) {}
+  }
+  return parts.join('\n');
+}
+
 async function exportHTML() {
   endEditing();
   toast('Menyiapkan file buku-kenangan.html...');
@@ -1387,16 +1758,28 @@ async function exportHTML() {
     const res = await fetch('styles.css');
     if (res.ok) css = await res.text();
   } catch (e) {}
-  if (!css) {
-    css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
-  }
+  if (!css) css = readInlineStylesFallback();
+
   let jsData = '', jsApp = '';
   try {
     const [r1, r2] = await Promise.all([fetch('book-data.js'), fetch('app.js')]);
     if (r1.ok) jsData = await r1.text();
     if (r2.ok) jsApp = await r2.text();
   } catch (e) {}
-  const data = (await stateJSON(true)).replace(/</g, '\\u003c');
+
+  if (!jsData || !jsApp) {
+    // Fallback when opened via file:// where fetch is blocked by browser CORS
+    await persist();
+    await exportJSON();
+    toast('Perubahan tersimpan otomatis di browser + cadangan .json diunduh!');
+    return;
+  }
+
+  const parsed = JSON.parse(await stateJSON(true));
+  const mus = parsed.music;
+  delete parsed.music;
+  const data = JSON.stringify(parsed).replace(/</g, '\\u003c');
+  const musScript = mus ? `window.__SAVED_MUSIC=${JSON.stringify(mus).replace(/</g, '\\u003c')};` : '';
   const fl = document.querySelector('link[href*="fonts.googleapis.com/css2"]');
   const bodyClone = document.body.cloneNode(true);
   bodyClone.classList.remove('editing');
@@ -1404,9 +1787,9 @@ async function exportHTML() {
   const htmlOut = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Buku Kenangan</title>'
     + (fl ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link href="${fl.href}" rel="stylesheet">` : '')
     + `<style>${css}</style></head><body>${bodyClone.innerHTML}`
-    + `<script>window.__SAVED=${data};<\/script>`
-    + (jsData ? `<script>${jsData}<\/script>` : '')
-    + (jsApp ? `<script>${jsApp}<\/script>` : '')
+    + `<script>window.__SAVED=${data};${musScript}<\/script>`
+    + `<script>${jsData}<\/script>`
+    + `<script>${jsApp}<\/script>`
     + '</body></html>';
   saveFile('buku-kenangan.html', htmlOut, 'text/html');
 }
@@ -1424,7 +1807,13 @@ function importJSON() {
       pushUndo();
       BK.sheets = d.sheets;
       BK.imgs = Object.assign(cloneDefaultImgs(), d.imgs || {});
+      if (d.music && d.music.dataUrl) {
+        await idbPut('custom_music', d.music);
+        window.__SAVED_MUSIC = d.music;
+        await AudioEngine.init();
+      }
       BK.pos = 0;
+      singleIdx = 0;
       curId = null;
       renderBook(true);
       defaultActive();
