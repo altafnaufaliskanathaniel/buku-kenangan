@@ -1206,9 +1206,11 @@ window.addEventListener('pointerup', e => {
 /* Layout scale */
 function fit() {
   const r = viewport.getBoundingClientRect();
-  const baseW = viewMode === 'single' ? 450 : 835;
-  const baseH = viewMode === 'single' ? 650 : 635;
-  scale = Math.max(0.2, Math.min(r.width / baseW, r.height / baseH));
+  const availW = Math.max(200, Math.min(r.width, window.innerWidth - 16));
+  const availH = Math.max(200, r.height);
+  const baseW = viewMode === 'single' ? 464 : 855;
+  const baseH = viewMode === 'single' ? 660 : 645;
+  scale = Math.max(0.2, Math.min(availW / baseW, availH / baseH));
   stage.style.transform = 'scale(' + scale + ')';
   stage.style.setProperty('--inv', 1 / scale);
 }

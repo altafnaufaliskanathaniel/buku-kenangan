@@ -35,8 +35,12 @@ body.theme-night {
 }
 
 html, body {
+  width: 100%;
+  max-width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
+  overflow: hidden;
 }
 
 body {
@@ -50,9 +54,10 @@ body {
   flex-direction: column;
   gap: 8px;
   overflow: hidden;
-  padding-left: max(14px, env(safe-area-inset-left, 0px));
-  padding-right: max(14px, env(safe-area-inset-right, 0px));
-  padding-block: 10px;
+  padding-left: max(10px, env(safe-area-inset-left, 0px));
+  padding-right: max(10px, env(safe-area-inset-right, 0px));
+  padding-top: max(8px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
   transition: background 0.45s ease, color 0.35s ease;
 }
 
@@ -86,6 +91,8 @@ button, select, input {
 
 /* Top Bar */
 .top {
+  width: 100%;
+  max-width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -106,6 +113,7 @@ button, select, input {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 0 1 auto;
 }
 
 .brand-emblem {
@@ -153,8 +161,18 @@ body.theme-night .brand {
   display: flex;
   gap: 6px;
   align-items: center;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.top-core {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
 }
 
 .top .r::-webkit-scrollbar {
@@ -344,9 +362,12 @@ body.theme-night .music-vol input[type=range] {
 
 /* Viewport & 3D Book Stage */
 #viewport {
+  width: 100%;
+  min-width: 0;
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden;
   touch-action: none;
   user-select: none;
 }
@@ -1380,10 +1401,89 @@ body.theme-night .dots button.on {
 }
 
 @media (max-width: 680px) {
+  body {
+    gap: 6px;
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    padding-top: max(6px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  }
   .brand-sub { display: none; }
-  .top { padding: 6px 8px; }
-  .b { padding: 6px 9px; font-size: 12px; }
-  .page-label { display: none; }
+  .top {
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  .brand-wrap {
+    flex: 1 1 auto;
+    order: 1;
+  }
+  .top-core {
+    order: 2;
+  }
+  .top .r {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  .b {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .seg button {
+    padding: 5px 11px;
+    font-size: 11.5px;
+  }
+  .music-bar {
+    width: 100%;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .music-info {
+    max-width: 140px;
+    min-width: 90px;
+  }
+  .chapters {
+    width: 100%;
+    padding: 5px 8px;
+  }
+  .pager {
+    width: 100%;
+    gap: 8px;
+  }
+  .pager .b {
+    width: 34px;
+    height: 32px;
+    font-size: 16px;
+  }
+  .dots {
+    gap: 5px;
+  }
+  .dots button {
+    width: 7px;
+    height: 7px;
+  }
+  .page-label {
+    font-size: 11px;
+    padding: 4px 9px;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hint {
+    font-size: 10.5px;
+    line-height: 1.3;
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 440px) {
+  .dots { gap: 4px; }
+  .dots button { width: 6px; height: 6px; }
+  .page-label { max-width: 96px; font-size: 10.5px; padding: 4px 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
